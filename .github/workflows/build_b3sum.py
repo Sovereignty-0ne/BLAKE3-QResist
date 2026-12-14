@@ -1,38 +1,53 @@
 #! /usr/bin/env python3
 
 from pathlib import Path
+import os
 import platform
 import shutil
 import subprocess
 import sys
 
 ROOT = Path(__file__).parent.parent.parent
+if len(sys.argv) != 2:
+    raise SystemExit("usage: build_b3sum.py <rust-target>")
 RUST_TARGET = sys.argv[1]
 
 subprocess.run(
-    ["cargo", "build", "--target", sys.argv[1], "--release"], cwd=ROOT / "b3sum"
+    ["cargo", "build", "--target", RUST_TARGET, "--release"],
+    cwd=ROOT / "b3sum",
+    check=True,
 )
 
-if platform.system() == "Windows":
+system = platform.system()
+if system == "Windows":
     original_exe_name = "b3sum.exe"
-else:
-    original_exe_name = "b3sum"
-
-if platform.system() == "Windows":
     new_exe_name = "b3sum_windows_x64_bin.exe"
-elif platform.system() == "Darwin":
+elif system == "Darwin":
+    original_exe_name = "b3sum"
     new_exe_name = "b3sum_macos_x64_bin"
-elif platform.system() == "Linux":
+elif system == "Linux":
+    original_exe_name = "b3sum"
     new_exe_name = "b3sum_linux_x64_bin"
 else:
-    raise RuntimeError("Unexpected platform: " + platform.system())
+    raise RuntimeError("Unexpected platform: " + system)
 
-# Copy the built binary so that it has the upload name we want.
-out_dir = ROOT / "b3sum/target" / RUST_TARGET / "release"
-original_exe_path = str(out_dir / original_exe_name)
-new_exe_path = str(out_dir / new_exe_name)
-print("copying", repr(original_exe_path), "to", repr(new_exe_path))
+out_dir = ROOT / "b3sum" / "target" / RUST_TARGET / "release"
+original_exe_path = out_dir / original_exe_name
+new_exe_path = out_dir / new_exe_name
+if not original_exe_path.is_file():
+    raise FileNotFoundError(f"Cargo build reported success but binary is missing: {original_exe_path}")
+
 shutil.copyfile(original_exe_path, new_exe_path)
+if not new_exe_path.is_file() or new_exe_path.stat().st_size == 0:
+    raise RuntimeError(f"Built release artifact is missing or empty: {new_exe_path}")
+if system != "Windows" and not os.access(new_exe_path, os.X_OK):
+    raise RuntimeError(f"Release artifact is not executable: {new_exe_path}")
 
-# This lets the subsequent upload step get the filepath.
-print("::set-output name=bin_path::" + new_exe_path)
+output_file = os.environ.get("GITHUB_OUTPUT")
+if not output_file:
+    raise RuntimeError("GITHUB_OUTPUT is required; legacy set-output is not supported")
+with open(output_file, "a", encoding="utf-8") as output:
+    output.write(f"bin_path={new_exe_path}\n")
+
+print(f"BUILD_ARTIFACT_VERIFIED={new_exe_path.name}")
+print(f"BUILD_ARTIFACT_BYTES={new_exe_path.stat().st_size}")
