@@ -408,7 +408,7 @@ jobs:
         docker run --rm \
           -v "$GITHUB_WORKSPACE:/work" \
           -w /work \
-          gcc@sha256:b87db782427177e69cccded43a9d1d417676be1cdc237535bd717bf4c6fd90dd \
+          gcc:5.4@sha256:e6ef7f0295b9d915f8521de360e30803bf8561cfb9cea8e320aa66761be8ec42 \
           bash -euxo pipefail -c '
             cat /proc/cpuinfo
             curl --fail --silent --show-error --location \
@@ -451,6 +451,9 @@ jobs:
             use_tbb: ON
           - os: windows-latest
             toolchain: { cc: gcc, cxx: g++ }
+            use_tbb: ON
+          - os: windows-latest
+            toolchain: { cc: clang-cl, cxx: clang-cl }
             use_tbb: ON
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
