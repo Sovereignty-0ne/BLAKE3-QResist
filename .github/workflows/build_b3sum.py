@@ -13,7 +13,7 @@ if len(sys.argv) != 2:
 RUST_TARGET = sys.argv[1]
 
 subprocess.run(
-    ["cargo", "build", "--target", RUST_TARGET, "--release"],
+    ["cargo", "build", "--locked", "--target", RUST_TARGET, "--release"],
     cwd=ROOT / "b3sum",
     check=True,
 )
@@ -37,11 +37,16 @@ new_exe_path = out_dir / new_exe_name
 if not original_exe_path.is_file():
     raise FileNotFoundError(f"Cargo build reported success but binary is missing: {original_exe_path}")
 
-shutil.copyfile(original_exe_path, new_exe_path)
+# copy2 preserves the executable mode on POSIX (unlike copyfile).
+shutil.copy2(original_exe_path, new_exe_path)
 if not new_exe_path.is_file() or new_exe_path.stat().st_size == 0:
-    raise RuntimeError(f"Built release artifact is missing or empty: {new_exe_path}")
+    raise RuntimeError(f"Release artifact is missing or empty: {new_exe_path}")
 if system != "Windows" and not os.access(new_exe_path, os.X_OK):
     raise RuntimeError(f"Release artifact is not executable: {new_exe_path}")
+
+# Verify the copied artifact is byte-identical to Cargo's output.
+if original_exe_path.read_bytes() != new_exe_path.read_bytes():
+    raise RuntimeError("Copied release artifact differs from Cargo output")
 
 output_file = os.environ.get("GITHUB_OUTPUT")
 if not output_file:
