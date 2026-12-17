@@ -1,9 +1,18 @@
-name: publish_b3sum_binaries
+name: build_b3sum_release_artifacts
 
 on:
   push:
-    tags:
-      - "*"
+    tags: ["*"]
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: "Explicitly authorize creation of a GitHub release and upload of all three binaries"
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
 
 env:
   BLAKE3_CI: "1"
@@ -11,33 +20,81 @@ env:
 
 jobs:
   cargo_tests:
-    name: ${{ matrix.target.name }}
+    name: Build and test ${{ matrix.target.name }}
     runs-on: ${{ matrix.target.os }}
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
-        target: [
-          { "os": "ubuntu-latest",  "rust-target": "x86_64-unknown-linux-musl", "name": "Linux" },
-          { "os": "macOS-latest",   "rust-target": "x86_64-apple-darwin",       "name": "macOS" },
-          { "os": "windows-latest", "rust-target": "x86_64-pc-windows-msvc",    "name": "Windows" },
-        ]
+        target:
+          - os: ubuntu-latest
+            rust-target: x86_64-unknown-linux-musl
+            name: Linux
+          - os: macos-latest
+            rust-target: x86_64-apple-darwin
+            name: macOS
+          - os: windows-latest
+            rust-target: x86_64-pc-windows-msvc
+            name: Windows
 
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v4
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
-          python-version: "3.x"
-      - run: pip install PyGithub
-      - run: sudo apt-get install musl-tools
+          python-version: "3.11"
+      - name: Install musl toolchain
         if: matrix.target.os == 'ubuntu-latest'
-      - uses: dtolnay/rust-toolchain@stable
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
         with:
           targets: ${{ matrix.target.rust-target }}
-      - name: build b3sum
+      - name: Run target-specific Rust tests
+        working-directory: b3sum
+        run: cargo test --target ${{ matrix.target.rust-target }} --release
+      - name: Build release binary
         id: build_b3sum
         run: python -u .github/workflows/build_b3sum.py ${{ matrix.target.rust-target }}
-      - name: upload release asset
+      - name: Upload build artifact for optional owner-authorized release
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: b3sum-${{ matrix.target.name }}
+          path: ${{ steps.build_b3sum.outputs.bin_path }}
+          if-no-files-found: error
+          retention-days: 3
+
+  publish_release:
+    name: Owner-authorized GitHub release publication
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_release == true
+    needs: [cargo_tests]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    timeout-minutes: 10
+    steps:
+      - name: Download all verified platform artifacts
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Verify complete artifact set and publish release
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITHUB_TAG: ${{ github.ref }}
-        run: python -u .github/workflows/upload_github_release_asset.py ${{ steps.build_b3sum.outputs.bin_path }}
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          mapfile -t artifacts < <(find dist -maxdepth 1 -type f -name 'b3sum_*_bin*' -print | sort)
+          if (( ${#artifacts[@]} != 3 )); then
+            echo "FAIL: expected exactly three verified platform artifacts; found ${#artifacts[@]}" >&2
+            exit 1
+          fi
+          printf 'RELEASE_TAG=%s\\n' "${GITHUB_REF_NAME}"
+          printf 'ARTIFACT_COUNT=%s\\n' "${#artifacts[@]}"
+          for artifact in "${artifacts[@]}"; do
+            test -s "${artifact}"
+            sha256sum "${artifact}"
+          done
+          gh release create "${GITHUB_REF_NAME}" "${artifacts[@]}" \
+            --verify-tag \
+            --title "${GITHUB_REF_NAME}" \
+            --notes "Owner-authorized BLAKE3-QResist b3sum release. Platform binaries were built and tested by the required matrix."
