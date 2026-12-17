@@ -273,6 +273,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+    - name: Install stable Rust toolchain
+      shell: bash
+      run: |
+        rustup toolchain install stable --profile minimal
+        rustup default stable
     - name: Install cargo-xwin
       run: cargo install cargo-xwin --locked
     - name: Run Windows MSVC cross tests
@@ -400,7 +405,7 @@ jobs:
         docker run --rm \
           -v "$GITHUB_WORKSPACE:/work" \
           -w /work \
-          gcc:5.4 \
+          gcc@sha256:b87db782427177e69cccded43a9d1d417676be1cdc237535bd717bf4c6fd90dd \
           bash -euxo pipefail -c '
             cat /proc/cpuinfo
             curl --fail --silent --show-error --location \
@@ -471,17 +476,72 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
-      - name: Run CMake 3.9.6 compatibility configuration in Kitware container
+      - name: Download and verify official CMake 3.9.6
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          archive="cmake-3.9.6-Linux-x86_64.tar.gz"
+          curl --fail --silent --show-error --location --retry 3 \
+            "https://github.com/Kitware/CMake/releases/download/v3.9.6/$archive" \
+            --output "$archive"
+          curl --fail --silent --show-error --location --retry 3 \
+            "https://github.com/Kitware/CMake/releases/download/v3.9.6/cmake-3.9.6-SHA-256.txt" \
+            --output cmake-3.9.6-SHA-256.txt
+          grep -i ' cmake-3.9.6-linux-x86_64[.]tar[.]gz
+
+  miri_smoketest:
+    name: Miri smoketest
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+    - name: Install nightly Rust and Miri
+      shell: bash
+      run: |
+        rustup toolchain install nightly --profile minimal --component miri
+        rustup default nightly
+    # Currently the test search "miri" only matches "test_miri_smoketest", but
+    # we might add more. If this accidentally picks up anything incompatible or
+    # slow, we can narrow it.
+    - run: cargo miri test miri
+
+  tbb_rust_bindings_tests:
+    name: TBB test bindings ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ["ubuntu-latest", "macOS-latest"]
+    steps:
+    - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+    - name: Install stable Rust toolchain
+      shell: bash
+      run: |
+        rustup toolchain install stable --profile minimal
+        rustup default stable
+    - name: install TBB
+      if: matrix.os == 'ubuntu-latest'
+      run: |
+        sudo apt-get update
+        sudo apt-get install libtbb-dev libtbb12
+    - name: install TBB
+      if: matrix.os == 'macOS-latest'
+      run: |
+        brew install tbb
+        echo "CXXFLAGS=-I$(brew --prefix)/include $CPPFLAGS" >> $GITHUB_ENV
+        echo "RUSTFLAGS=-L$(brew --prefix)/lib $RUSTFLAGS" >> $GITHUB_ENV
+    - name: cargo test C bindings with TBB
+      run: cargo test --features=tbb
+      working-directory: ./c/blake3_c_rust_bindings
+ cmake-3.9.6-SHA-256.txt | sha256sum --check -
+          mkdir -p "$RUNNER_TEMP/cmake-3.9.6"
+          tar -xzf "$archive" -C "$RUNNER_TEMP/cmake-3.9.6" --strip-components=1
+          echo "$RUNNER_TEMP/cmake-3.9.6/bin" >> "$GITHUB_PATH"
+      - name: CMake 3.9.6 generation and build
         run: |
           mkdir -p c/build
-          docker run --rm -v "${{ github.workspace }}:/src" -w /src/c/build kitware/cmake:3.9.6 cmake .. -DCMAKE_INSTALL_PREFIX=/src/target
-      - name: Create build directory
-        run: mkdir c/build
-      - name: CMake generation
-        run: cmake .. -DCMAKE_INSTALL_PREFIX=${{github.workspace}}/target
-        working-directory: c/build
-      - name: CMake build / install
-        run: make install
+          cmake --version
+          cmake .. -DCMAKE_INSTALL_PREFIX="${{ github.workspace }}/target"
+          make install
         working-directory: c/build
 
   miri_smoketest:
