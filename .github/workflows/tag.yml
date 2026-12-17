@@ -49,9 +49,20 @@ jobs:
       - name: Install musl toolchain
         if: matrix.target.os == 'ubuntu-latest'
         run: sudo apt-get update && sudo apt-get install -y musl-tools
-      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
-        with:
-          targets: ${{ matrix.target.rust-target }}
+      - name: Install Rust toolchain using runner-provided rustup
+        shell: bash
+        env:
+          RUST_TARGET: ${{ matrix.target.rust-target }}
+        run: |
+          set -Eeuo pipefail
+          if ! command -v rustup >/dev/null 2>&1; then
+            echo "FAIL: GitHub-hosted runner does not provide rustup; refusing an unverified installer fallback." >&2
+            exit 1
+          fi
+          rustup toolchain install stable --profile minimal --target "${RUST_TARGET}"
+          rustup default stable
+          rustc --version --verbose
+          cargo --version
       - name: Run target-specific Rust tests
         working-directory: b3sum
         run: cargo test --locked --target ${{ matrix.target.rust-target }} --release
