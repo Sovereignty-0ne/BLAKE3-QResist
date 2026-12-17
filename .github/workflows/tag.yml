@@ -14,9 +14,6 @@ on:
   push:
     branches:
       - "master"
-      - "fix/real-build-workflow-20261217"
-      - "fix/build-workflow-master-trigger-20261217"
-      - "ci/restore-verification-matrix-verified-yaml-20261217"
     tags: ["*"]
   workflow_dispatch:
     inputs:
