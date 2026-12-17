@@ -11,7 +11,10 @@ on:
       - "Cargo.toml"
       - "Cargo.lock"
   push:
-    branches: ["fix/real-build-workflow-20261217"]
+    branches:
+      - "master"
+      - "fix/real-build-workflow-20261217"
+      - "fix/build-workflow-master-trigger-20261217"
     tags: ["*"]
   workflow_dispatch:
     inputs:
