@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       publish_release:
-        description: "Explicitly authorize creation of a GitHub release and upload of all three binaries"
+        description: "Request publication after protected environment approval; dispatch must target a tag"
         required: true
         type: boolean
         default: false
@@ -17,6 +17,10 @@ permissions:
 env:
   BLAKE3_CI: "1"
   RUSTFLAGS: "-D warnings"
+
+concurrency:
+  group: b3sum-release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   cargo_tests:
@@ -50,7 +54,7 @@ jobs:
           targets: ${{ matrix.target.rust-target }}
       - name: Run target-specific Rust tests
         working-directory: b3sum
-        run: cargo test --target ${{ matrix.target.rust-target }} --release
+        run: cargo test --locked --target ${{ matrix.target.rust-target }} --release
       - name: Build release binary
         id: build_b3sum
         run: python -u .github/workflows/build_b3sum.py ${{ matrix.target.rust-target }}
@@ -63,38 +67,72 @@ jobs:
           retention-days: 3
 
   publish_release:
-    name: Owner-authorized GitHub release publication
+    name: Protected, owner-authorized GitHub release publication
     if: github.event_name == 'workflow_dispatch' && inputs.publish_release == true
     needs: [cargo_tests]
     runs-on: ubuntu-latest
+    environment:
+      name: b3sum-release
     permissions:
       contents: write
     timeout-minutes: 10
     steps:
-      - name: Download all verified platform artifacts
+      - name: Checkout exact triggering tag and full tag history
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          fetch-depth: 0
+      - name: Require tag ref and exact tested-commit equality
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          if [[ "${GITHUB_REF_TYPE}" != "tag" ]]; then
+            echo "FAIL: release publication requires workflow_dispatch against a tag ref." >&2
+            exit 1
+          fi
+          tag_ref="refs/tags/${GITHUB_REF_NAME}"
+          git show-ref --verify --quiet "${tag_ref}" || {
+            echo "FAIL: triggering tag is absent from the checked-out repository." >&2
+            exit 1
+          }
+          tag_commit="$(git rev-parse "${tag_ref}^{commit}")"
+          if [[ "${tag_commit}" != "${GITHUB_SHA}" ]]; then
+            echo "FAIL: tag commit does not equal the commit tested by this workflow." >&2
+            printf 'TAG_COMMIT=%s\nTESTED_COMMIT=%s\n' "${tag_commit}" "${GITHUB_SHA}" >&2
+            exit 1
+          fi
+          echo "TAG_COMMIT_VERIFIED=${tag_commit}"
+      - name: Download all tested platform artifacts
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           path: dist
           merge-multiple: true
-
-      - name: Verify complete artifact set and publish release
+      - name: Verify exact artifact set and publish release
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -Eeuo pipefail
-          mapfile -t artifacts < <(find dist -maxdepth 1 -type f -name 'b3sum_*_bin*' -print | sort)
-          if (( ${#artifacts[@]} != 3 )); then
-            echo "FAIL: expected exactly three verified platform artifacts; found ${#artifacts[@]}" >&2
+          expected=(b3sum_linux_x64_bin b3sum_macos_x64_bin b3sum_windows_x64_bin.exe)
+          for name in "${expected[@]}"; do
+            test -s "dist/${name}" || {
+              echo "FAIL: missing or empty release artifact: ${name}" >&2
+              exit 1
+            }
+          done
+          mapfile -t actual < <(find dist -maxdepth 1 -type f -printf '%f\n' | sort)
+          mapfile -t expected_sorted < <(printf '%s\n' "${expected[@]}" | sort)
+          if [[ "${actual[*]}" != "${expected_sorted[*]}" ]]; then
+            echo "FAIL: artifact directory contains unexpected or missing files." >&2
+            printf 'ACTUAL:\n%s\nEXPECTED:\n%s\n' "${actual[*]}" "${expected_sorted[*]}" >&2
             exit 1
           fi
-          printf 'RELEASE_TAG=%s\\n' "${GITHUB_REF_NAME}"
-          printf 'ARTIFACT_COUNT=%s\\n' "${#artifacts[@]}"
-          for artifact in "${artifacts[@]}"; do
-            test -s "${artifact}"
-            sha256sum "${artifact}"
-          done
-          gh release create "${GITHUB_REF_NAME}" "${artifacts[@]}" \
+          chmod +x dist/b3sum_linux_x64_bin dist/b3sum_macos_x64_bin
+          sha256sum "dist/${expected[0]}" "dist/${expected[1]}" "dist/${expected[2]}" > dist/SHA256SUMS
+          gh release create "${GITHUB_REF_NAME}" \
+            dist/b3sum_linux_x64_bin \
+            dist/b3sum_macos_x64_bin \
+            dist/b3sum_windows_x64_bin.exe \
+            dist/SHA256SUMS \
             --verify-tag \
             --title "${GITHUB_REF_NAME}" \
-            --notes "Owner-authorized BLAKE3-QResist b3sum release. Platform binaries were built and tested by the required matrix."
+            --notes "BLAKE3-QResist b3sum release. Artifacts passed the required platform test/build matrix. SHA256SUMS accompanies the binaries."
