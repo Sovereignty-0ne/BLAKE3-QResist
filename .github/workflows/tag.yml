@@ -11,7 +11,9 @@ on:
       - "Cargo.toml"
       - "Cargo.lock"
   push:
-    branches: ["fix/real-build-workflow-20261217"]
+    branches:
+      - "master"
+      - "fix/real-build-workflow-20261217"
     tags: ["*"]
   workflow_dispatch:
     inputs:
@@ -114,7 +116,7 @@ jobs:
           tag_commit="$(git rev-parse "${tag_ref}^{commit}")"
           if [[ "${tag_commit}" != "${GITHUB_SHA}" ]]; then
             echo "FAIL: tag commit does not equal the commit built by this workflow." >&2
-            printf 'TAG_COMMIT=%s\nBUILT_COMMIT=%s\n' "${tag_commit}" "${GITHUB_SHA}" >&2
+            printf 'TAG_COMMIT=%s\\nBUILT_COMMIT=%s\\n' "${tag_commit}" "${GITHUB_SHA}" >&2
             exit 1
           fi
           echo "TAG_COMMIT_VERIFIED=${tag_commit}"
@@ -136,20 +138,20 @@ jobs:
               exit 1
             }
           done
-          mapfile -t actual < <(find dist -maxdepth 1 -type f -printf '%f\n' | sort)
-          mapfile -t expected_sorted < <(printf '%s\n' "${expected[@]}" | sort)
+          mapfile -t actual < <(find dist -maxdepth 1 -type f -printf '%f\\n' | sort)
+          mapfile -t expected_sorted < <(printf '%s\\n' "${expected[@]}" | sort)
           if [[ "${actual[*]}" != "${expected_sorted[*]}" ]]; then
             echo "FAIL: artifact directory contains unexpected or missing files." >&2
-            printf 'ACTUAL:\n%s\nEXPECTED:\n%s\n' "${actual[*]}" "${expected_sorted[*]}" >&2
+            printf 'ACTUAL:\\n%s\\nEXPECTED:\\n%s\\n' "${actual[*]}" "${expected_sorted[*]}" >&2
             exit 1
           fi
           chmod +x dist/b3sum_linux_x64_bin dist/b3sum_macos_x64_bin
           sha256sum "dist/${expected[0]}" "dist/${expected[1]}" "dist/${expected[2]}" > dist/SHA256SUMS
-          gh release create "${GITHUB_REF_NAME}" \
-            dist/b3sum_linux_x64_bin \
-            dist/b3sum_macos_x64_bin \
-            dist/b3sum_windows_x64_bin.exe \
-            dist/SHA256SUMS \
-            --verify-tag \
-            --title "${GITHUB_REF_NAME}" \
+          gh release create "${GITHUB_REF_NAME}" \\
+            dist/b3sum_linux_x64_bin \\
+            dist/b3sum_macos_x64_bin \\
+            dist/b3sum_windows_x64_bin.exe \\
+            dist/SHA256SUMS \\
+            --verify-tag \\
+            --title "${GITHUB_REF_NAME}" \\
             --notes "BLAKE3-QResist b3sum release. Artifacts were built for Linux, macOS, and Windows. SHA256SUMS accompanies the binaries."
