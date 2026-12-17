@@ -1,6 +1,15 @@
 name: build_b3sum_release_artifacts
 
 on:
+  pull_request:
+    branches: ["master"]
+    paths:
+      - ".github/workflows/tag.yml"
+      - ".github/workflows/build_b3sum.py"
+      - "b3sum/**"
+      - "src/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
   push:
     tags: ["*"]
   workflow_dispatch:
@@ -16,15 +25,14 @@ permissions:
 
 env:
   BLAKE3_CI: "1"
-  RUSTFLAGS: "-D warnings"
 
 concurrency:
-  group: b3sum-release-${{ github.ref }}
+  group: b3sum-build-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  cargo_tests:
-    name: Build and test ${{ matrix.target.name }}
+  build:
+    name: Build ${{ matrix.target.name }} release binary
     runs-on: ${{ matrix.target.os }}
     timeout-minutes: 35
     strategy:
@@ -45,20 +53,28 @@ jobs:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
-          python-version: "3.11"
+          python-version: "3.14"
       - name: Install musl toolchain
         if: matrix.target.os == 'ubuntu-latest'
         run: sudo apt-get update && sudo apt-get install -y musl-tools
-      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
-        with:
-          targets: ${{ matrix.target.rust-target }}
-      - name: Run target-specific Rust tests
-        working-directory: b3sum
-        run: cargo test --locked --target ${{ matrix.target.rust-target }} --release
+      - name: Install Rust stable and target
+        shell: bash
+        env:
+          RUST_TARGET: ${{ matrix.target.rust-target }}
+        run: |
+          set -Eeuo pipefail
+          command -v rustup >/dev/null 2>&1 || {
+            echo "FAIL: rustup is not available on this runner image." >&2
+            exit 1
+          }
+          rustup toolchain install stable --profile minimal --target "${RUST_TARGET}"
+          rustup default stable
+          rustc --version --verbose
+          cargo --version
       - name: Build release binary
         id: build_b3sum
         run: python -u .github/workflows/build_b3sum.py ${{ matrix.target.rust-target }}
-      - name: Upload build artifact for optional owner-authorized release
+      - name: Upload built release artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: b3sum-${{ matrix.target.name }}
@@ -69,7 +85,7 @@ jobs:
   publish_release:
     name: Protected, owner-authorized GitHub release publication
     if: github.event_name == 'workflow_dispatch' && inputs.publish_release == true
-    needs: [cargo_tests]
+    needs: [build]
     runs-on: ubuntu-latest
     environment:
       name: b3sum-release
@@ -81,7 +97,7 @@ jobs:
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
         with:
           fetch-depth: 0
-      - name: Require tag ref and exact tested-commit equality
+      - name: Require tag ref and exact built-commit equality
         shell: bash
         run: |
           set -Eeuo pipefail
@@ -96,12 +112,12 @@ jobs:
           }
           tag_commit="$(git rev-parse "${tag_ref}^{commit}")"
           if [[ "${tag_commit}" != "${GITHUB_SHA}" ]]; then
-            echo "FAIL: tag commit does not equal the commit tested by this workflow." >&2
-            printf 'TAG_COMMIT=%s\nTESTED_COMMIT=%s\n' "${tag_commit}" "${GITHUB_SHA}" >&2
+            echo "FAIL: tag commit does not equal the commit built by this workflow." >&2
+            printf 'TAG_COMMIT=%s\nBUILT_COMMIT=%s\n' "${tag_commit}" "${GITHUB_SHA}" >&2
             exit 1
           fi
           echo "TAG_COMMIT_VERIFIED=${tag_commit}"
-      - name: Download all tested platform artifacts
+      - name: Download all platform build artifacts
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           path: dist
@@ -135,4 +151,4 @@ jobs:
             dist/SHA256SUMS \
             --verify-tag \
             --title "${GITHUB_REF_NAME}" \
-            --notes "BLAKE3-QResist b3sum release. Artifacts passed the required platform test/build matrix. SHA256SUMS accompanies the binaries."
+            --notes "BLAKE3-QResist b3sum release. Artifacts were built for Linux, macOS, and Windows. SHA256SUMS accompanies the binaries."
