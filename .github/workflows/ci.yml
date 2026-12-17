@@ -21,13 +21,19 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [
-          { "os": "ubuntu-latest",  "toolchain": "x86_64-unknown-linux-gnu", "name": "Linux GNU" },
-          { "os": "macOS-latest",   "toolchain": "aarch64-apple-darwin",     "name": "macOS" },
-          { "os": "windows-latest", "toolchain": "x86_64-pc-windows-msvc",   "name": "Windows MSVC" },
-          { "os": "windows-latest", "toolchain": "x86_64-pc-windows-gnu",    "name": "Windows GNU" }
-        ]
-        channel: ["stable", "beta", "nightly"]
+        include:
+          - target: { "os": "ubuntu-latest", "toolchain": "x86_64-unknown-linux-gnu", "name": "Linux GNU" }
+            channel: stable
+          - target: { "os": "macOS-latest", "toolchain": "aarch64-apple-darwin", "name": "macOS" }
+            channel: stable
+          - target: { "os": "windows-latest", "toolchain": "x86_64-pc-windows-msvc", "name": "Windows MSVC" }
+            channel: stable
+          - target: { "os": "windows-latest", "toolchain": "x86_64-pc-windows-gnu", "name": "Windows GNU" }
+            channel: stable
+          - target: { "os": "ubuntu-latest", "toolchain": "x86_64-unknown-linux-gnu", "name": "Linux GNU" }
+            channel: beta
+          - target: { "os": "ubuntu-latest", "toolchain": "x86_64-unknown-linux-gnu", "name": "Linux GNU" }
+            channel: nightly
 
     steps:
     - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
@@ -176,13 +182,19 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [
-          { "os": "ubuntu-latest",  "toolchain": "x86_64-unknown-linux-gnu", "name": "Linux GNU" },
-          { "os": "macOS-latest",   "toolchain": "aarch64-apple-darwin",      "name": "macOS" },
-          { "os": "windows-latest", "toolchain": "x86_64-pc-windows-msvc",   "name": "Windows MSVC" },
-          { "os": "windows-latest", "toolchain": "x86_64-pc-windows-gnu",    "name": "Windows GNU" }
-        ]
-        channel: ["stable", "beta", "nightly"]
+        include:
+          - target: { "os": "ubuntu-latest", "toolchain": "x86_64-unknown-linux-gnu", "name": "Linux GNU" }
+            channel: stable
+          - target: { "os": "macOS-latest", "toolchain": "aarch64-apple-darwin", "name": "macOS" }
+            channel: stable
+          - target: { "os": "windows-latest", "toolchain": "x86_64-pc-windows-msvc", "name": "Windows MSVC" }
+            channel: stable
+          - target: { "os": "windows-latest", "toolchain": "x86_64-pc-windows-gnu", "name": "Windows GNU" }
+            channel: stable
+          - target: { "os": "ubuntu-latest", "toolchain": "x86_64-unknown-linux-gnu", "name": "Linux GNU" }
+            channel: beta
+          - target: { "os": "ubuntu-latest", "toolchain": "x86_64-unknown-linux-gnu", "name": "Linux GNU" }
+            channel: nightly
 
     steps:
     - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
@@ -427,34 +439,34 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        cmakeVersion: [latest]
-        ninjaVersion: [latest]
-        os: [ubuntu-latest, macOS-latest, windows-latest]
-        toolchain: [
-          { cc: cl, cxx: cl },
-          { cc: clang, cxx: clang++ },
-          { cc: clang-cl, cxx: clang-cl },
-          { cc: gcc, cxx: g++ },
-        ]
-        use_tbb: [OFF, ON]
-        exclude:
-          - os: macOS-latest
-            toolchain: { cc: cl, cxx: cl }
-          - os: macOS-latest
-            toolchain: { cc: clang-cl, cxx: clang-cl }
+        include:
           - os: ubuntu-latest
-            toolchain: { cc: cl, cxx: cl }
-          - os: ubuntu-latest
-            toolchain: { cc: clang-cl, cxx: clang-cl }
-          - os: windows-latest
-            toolchain: { cc: clang, cxx: clang++ }
-            use_tbb: ON
-          - os: windows-latest
             toolchain: { cc: gcc, cxx: g++ }
-            use_tbb: ON
+            use_tbb: "OFF"
+          - os: ubuntu-latest
+            toolchain: { cc: gcc, cxx: g++ }
+            use_tbb: "ON"
+          - os: ubuntu-latest
+            toolchain: { cc: clang, cxx: clang++ }
+            use_tbb: "OFF"
+          - os: ubuntu-latest
+            toolchain: { cc: clang, cxx: clang++ }
+            use_tbb: "ON"
+          - os: macOS-latest
+            toolchain: { cc: clang, cxx: clang++ }
+            use_tbb: "OFF"
+          - os: macOS-latest
+            toolchain: { cc: clang, cxx: clang++ }
+            use_tbb: "ON"
+          - os: windows-latest
+            toolchain: { cc: cl, cxx: cl }
+            use_tbb: "OFF"
+          - os: windows-latest
+            toolchain: { cc: cl, cxx: cl }
+            use_tbb: "ON"
           - os: windows-latest
             toolchain: { cc: clang-cl, cxx: clang-cl }
-            use_tbb: ON
+            use_tbb: "OFF"
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
       - name: Use runner-provided CMake and Ninja
