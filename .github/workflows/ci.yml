@@ -560,7 +560,6 @@ jobs:
     - name: cargo test C bindings with TBB
       run: cargo test --features=tbb
       working-directory: ./c/blake3_c_rust_bindings
- cmake-3.9.6-SHA-256.txt | sha256sum --check -
           mkdir -p "$RUNNER_TEMP/cmake-3.9.6"
           tar -xzf "$archive" -C "$RUNNER_TEMP/cmake-3.9.6" --strip-components=1
           echo "$RUNNER_TEMP/cmake-3.9.6/bin" >> "$GITHUB_PATH"
