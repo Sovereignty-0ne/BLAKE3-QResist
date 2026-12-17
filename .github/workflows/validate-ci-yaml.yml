@@ -3,25 +3,25 @@ name: validate CI workflow YAML
 on:
   push:
     branches:
-      - ci/validate-workflow-syntax-20261217
-  pull_request:
+      - ci/restore-verification-matrix-verified-yaml-20261217
 
 permissions:
   contents: read
 
 jobs:
   parse:
-    name: Parse CI workflow YAML
+    name: Parse restored CI workflow YAML
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
-      - name: Parse workflow and assert jobs exist
+      - name: Parse workflow and assert job definitions
         shell: bash
         run: |
           python -m pip install --disable-pip-version-check --quiet PyYAML
           python - <<'PY'
           from pathlib import Path
           import yaml
+
           path = Path(".github/workflows/ci.yml")
           data = yaml.safe_load(path.read_text(encoding="utf-8"))
           if not isinstance(data, dict):
@@ -29,6 +29,8 @@ jobs:
           jobs = data.get("jobs")
           if not isinstance(jobs, dict) or not jobs:
               raise SystemExit("workflow jobs mapping is missing or empty")
+          if "library_tests" not in jobs or "b3sum_tests" not in jobs:
+              raise SystemExit("required Rust library or b3sum job is missing")
           print("YAML_PARSE_PASS")
           print(f"JOB_COUNT={len(jobs)}")
           print("JOBS=" + ",".join(sorted(jobs)))
