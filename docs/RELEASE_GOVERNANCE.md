@@ -1,6 +1,6 @@
 # b3sum release governance
 
-The `publish_release` job is intentionally separate from the platform build/test matrix.
+The `publish_release` job is separate from the pull-request/tag multi-platform build matrix. The build workflow compiles release binaries; it does not run the Rust test suite.
 
 ## Required repository configuration
 
@@ -14,15 +14,23 @@ Before enabling publication, a repository administrator must configure the GitHu
 
 The workflow's reference to an environment does **not** prove that required reviewers or deployment branch restrictions are configured. Verify the Environment settings independently before any release.
 
-## Release sequence
+## Build and release sequence
 
-1. Push the candidate tag. The tag event runs the platform test/build matrix but does not publish.
-2. Inspect successful matrix results and artifact provenance.
-3. Dispatch the workflow against that exact tag with `publish_release=true`.
-4. An authorized reviewer approves the `b3sum-release` environment.
-5. The publication job checks that the tag resolves to the exact `GITHUB_SHA` tested by the workflow, requires exactly the three expected platform binaries, generates `SHA256SUMS`, and creates the release.
+1. A pull request targeting `master` runs the Linux, macOS, and Windows release builds. It does not run tests or publish.
+2. A candidate tag push runs the same platform builds and uploads the three binary artifacts. It does not publish.
+3. Inspect the build results and artifact provenance.
+4. Dispatch the workflow against that exact tag with `publish_release=true`.
+5. An authorized reviewer approves the `b3sum-release` environment.
+6. The publication job checks that the tag resolves to the exact `GITHUB_SHA` built by the workflow, requires exactly the three expected platform binaries, generates `SHA256SUMS`, and creates the release.
 
 A dispatch against a branch cannot publish: the publication job rejects non-tag refs. Existing releases are not overwritten; `gh release create` fails if the tag already has a release.
+
+## Build environment
+
+- Python is provisioned at version 3.14 using the full-SHA-pinned GitHub setup-python action.
+- Rust stable and the target triple are installed with the runner-provided `rustup`; no third-party Rust setup action is invoked.
+- Cargo builds use `--locked`.
+- Compiler warnings are reported normally; global `-D warnings` is not enabled because it previously promoted existing upstream deprecation warnings into build-stopping errors. This is not a suppression of compiler errors.
 
 ## Cryptographic boundary
 
