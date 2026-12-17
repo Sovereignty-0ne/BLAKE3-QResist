@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - ci/validate-workflow-syntax-20261217
+  pull_request:
 
 permissions:
   contents: read
