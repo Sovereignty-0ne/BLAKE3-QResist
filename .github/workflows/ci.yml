@@ -536,12 +536,15 @@ jobs:
           mkdir -p "$RUNNER_TEMP/cmake-3.9.6"
           tar -xzf "$archive" -C "$RUNNER_TEMP/cmake-3.9.6" --strip-components=1
           echo "$RUNNER_TEMP/cmake-3.9.6/bin" >> "$GITHUB_PATH"
-      - name: CMake 3.9.6 generation and build
+      - name: Create CMake 3.9.6 build directory
+        run: mkdir -p c/build
+      - name: CMake 3.9.6 generation
         run: |
-          mkdir -p c/build
           cmake --version
           cmake .. -DCMAKE_INSTALL_PREFIX="${{ github.workspace }}/target"
-          make install
+        working-directory: c/build
+      - name: CMake 3.9.6 build and install
+        run: make install
         working-directory: c/build
 
   miri_smoketest:
